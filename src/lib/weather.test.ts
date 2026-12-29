@@ -4,9 +4,13 @@ import {
   fahrenheitToCelsius,
   formatDay,
   formatHour,
+  formatSunTime,
+  pickBestDay,
   selectDailyForecast,
   selectNextHours,
+  themeForConditions,
   weatherCodeToDescription,
+  type DailyForecast,
 } from "./weather";
 
 describe("celsiusToFahrenheit", () => {
@@ -81,6 +85,7 @@ describe("selectNextHours", () => {
       time: `2026-12-${day}T${String(hour).padStart(2, "0")}:00`,
       temperature: i,
       weatherCode: 0,
+      precipitationProbability: 0,
     };
   });
 
@@ -121,6 +126,9 @@ describe("selectDailyForecast", () => {
     high: 10 + i,
     low: i,
     weatherCode: 0,
+    precipitationProbability: 0,
+    sunrise: "2026-12-28T07:00",
+    sunset: "2026-12-28T16:00",
   }));
 
   it("returns the first 7 days by default", () => {
@@ -137,5 +145,98 @@ describe("selectDailyForecast", () => {
 describe("formatDay", () => {
   it("formats an ISO date as a short weekday", () => {
     expect(formatDay("2026-12-28")).toBe("Mon");
+  });
+});
+
+describe("formatSunTime", () => {
+  it("formats a morning time as 12-hour am", () => {
+    expect(formatSunTime("2026-12-28T07:15")).toBe("7:15 am");
+  });
+
+  it("formats midday as 12 pm", () => {
+    expect(formatSunTime("2026-12-28T12:00")).toBe("12:00 pm");
+  });
+
+  it("formats an afternoon time as pm", () => {
+    expect(formatSunTime("2026-12-28T16:45")).toBe("4:45 pm");
+  });
+
+  it("formats midnight-adjacent times correctly", () => {
+    expect(formatSunTime("2026-12-28T00:05")).toBe("12:05 am");
+    expect(formatSunTime("2026-12-28T23:30")).toBe("11:30 pm");
+  });
+});
+
+const makeDay = (overrides: Partial<DailyForecast>): DailyForecast => ({
+  date: "2026-12-28",
+  high: 10,
+  low: 4,
+  weatherCode: 0,
+  precipitationProbability: 0,
+  sunrise: "2026-12-28T07:00",
+  sunset: "2026-12-28T16:00",
+  ...overrides,
+});
+
+describe("pickBestDay", () => {
+  it("prefers a clear day over a rainy day", () => {
+    const rainy = makeDay({ date: "2026-12-28", weatherCode: 63 });
+    const clear = makeDay({ date: "2026-12-29", weatherCode: 0 });
+    expect(pickBestDay([rainy, clear])).toBe(clear);
+  });
+
+  it("prefers clear over fog over drizzle over snow over thunderstorm", () => {
+    const days = [
+      makeDay({ date: "2026-12-28", weatherCode: 95 }),
+      makeDay({ date: "2026-12-29", weatherCode: 71 }),
+      makeDay({ date: "2026-12-30", weatherCode: 51 }),
+      makeDay({ date: "2026-12-31", weatherCode: 45 }),
+      makeDay({ date: "2027-01-01", weatherCode: 0 }),
+    ];
+    expect(pickBestDay(days)?.date).toBe("2027-01-01");
+  });
+
+  it("breaks severity ties by smaller temperature spread", () => {
+    const wide = makeDay({ date: "2026-12-28", high: 20, low: 0 });
+    const narrow = makeDay({ date: "2026-12-29", high: 12, low: 8 });
+    expect(pickBestDay([wide, narrow])).toBe(narrow);
+  });
+
+  it("breaks full ties by earliest date", () => {
+    const later = makeDay({ date: "2026-12-29" });
+    const earlier = makeDay({ date: "2026-12-28" });
+    expect(pickBestDay([later, earlier])).toBe(earlier);
+  });
+
+  it("returns the single day for a one-day list", () => {
+    const only = makeDay({});
+    expect(pickBestDay([only])).toBe(only);
+  });
+
+  it("returns undefined for an empty list", () => {
+    expect(pickBestDay([])).toBeUndefined();
+  });
+});
+
+describe("themeForConditions", () => {
+  it("returns distinct light themes for clear day and clear night", () => {
+    expect(themeForConditions(0, true)).toBe("bg-sky-50");
+    expect(themeForConditions(0, false)).toBe("bg-slate-100");
+  });
+
+  it("returns a rain theme", () => {
+    expect(themeForConditions(61, true)).toBe("bg-slate-200");
+  });
+
+  it("returns a snow theme", () => {
+    expect(themeForConditions(73, false)).toBe("bg-slate-100");
+  });
+
+  it("returns a thunderstorm theme", () => {
+    expect(themeForConditions(95, true)).toBe("bg-slate-300");
+  });
+
+  it("falls back to the clear theme for unknown codes", () => {
+    expect(themeForConditions(42, true)).toBe(themeForConditions(0, true));
   });
 });

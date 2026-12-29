@@ -51,12 +51,23 @@ export interface DailyForecast {
   high: number;
   low: number;
   weatherCode: number;
+  precipitationProbability: number;
+  sunrise: string;
+  sunset: string;
 }
 
 export interface HourlyForecast {
   time: string;
   temperature: number;
   weatherCode: number;
+  precipitationProbability: number;
+}
+
+export interface ForecastData {
+  current: CurrentConditions;
+  daily: DailyForecast[];
+  hourly: HourlyForecast[];
+  currentTime: string;
 }
 
 export const selectNextHours = (
@@ -86,4 +97,66 @@ export const formatDay = (isoDate: string): string => {
     weekday: "short",
     timeZone: "UTC",
   });
+};
+
+export const formatSunTime = (isoDatetime: string): string => {
+  const hour24 = Number(isoDatetime.slice(11, 13));
+  const minutes = isoDatetime.slice(14, 16);
+  const suffix = hour24 < 12 ? "am" : "pm";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${minutes} ${suffix}`;
+};
+
+const WEATHER_CODE_SEVERITY = (code: number): number => {
+  if (code <= 3) return 0;
+  if (code === 45 || code === 48) return 1;
+  if (
+    (code >= 51 && code <= 67) ||
+    (code >= 80 && code <= 82)
+  ) {
+    return 2;
+  }
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 3;
+  if (code >= 95) return 4;
+  return 2;
+};
+
+export const pickBestDay = (
+  daily: DailyForecast[],
+): DailyForecast | undefined => {
+  if (daily.length === 0) return undefined;
+  return daily.reduce((best, day) => {
+    const bestSeverity = WEATHER_CODE_SEVERITY(best.weatherCode);
+    const daySeverity = WEATHER_CODE_SEVERITY(day.weatherCode);
+    if (daySeverity !== bestSeverity) {
+      return daySeverity < bestSeverity ? day : best;
+    }
+    const bestSpread = best.high - best.low;
+    const daySpread = day.high - day.low;
+    if (daySpread !== bestSpread) {
+      return daySpread < bestSpread ? day : best;
+    }
+    return day.date < best.date ? day : best;
+  });
+};
+
+export const themeForConditions = (
+  weatherCode: number,
+  isDaytime: boolean,
+): string => {
+  if (weatherCode >= 95) return "bg-slate-300";
+  if (
+    (weatherCode >= 51 && weatherCode <= 67) ||
+    (weatherCode >= 80 && weatherCode <= 82)
+  ) {
+    return "bg-slate-200";
+  }
+  if (
+    (weatherCode >= 71 && weatherCode <= 77) ||
+    weatherCode === 85 ||
+    weatherCode === 86
+  ) {
+    return "bg-slate-100";
+  }
+  return isDaytime ? "bg-sky-50" : "bg-slate-100";
 };

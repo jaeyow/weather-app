@@ -11,19 +11,9 @@ import FavoritesList from "./FavoritesList";
 import Disclaimer from "./Disclaimer";
 import { useTemperatureUnit } from "./UnitProvider";
 import { formatTemperature } from "@/lib/units";
+import { themeForConditions } from "@/lib/weather";
 import type { City } from "@/lib/locations";
-import type {
-  CurrentConditions,
-  DailyForecast,
-  HourlyForecast,
-} from "@/lib/weather";
-
-interface ForecastData {
-  current: CurrentConditions;
-  daily: DailyForecast[];
-  hourly: HourlyForecast[];
-  currentTime: string;
-}
+import type { ForecastData } from "@/lib/weather";
 
 interface WeatherViewProps {
   city: City;
@@ -40,6 +30,13 @@ export default function WeatherView({
   const searchParams = useSearchParams();
   const { unit } = useTemperatureUnit();
 
+  const today = forecast.daily[0];
+  const isDaytime =
+    today !== undefined &&
+    forecast.currentTime.slice(11, 16) >= today.sunrise.slice(11, 16) &&
+    forecast.currentTime.slice(11, 16) < today.sunset.slice(11, 16);
+  const theme = themeForConditions(forecast.current.weatherCode, isDaytime);
+
   const handleSelect = useCallback(
     (next: City) => {
       const params = new URLSearchParams(searchParams);
@@ -50,7 +47,9 @@ export default function WeatherView({
   );
 
   return (
-    <main className="flex min-h-screen flex-col items-center gap-8 p-8">
+    <main
+      className={`flex min-h-screen flex-col items-center gap-8 p-8 transition-colors ${theme}`}
+    >
       <section className="flex flex-col items-center gap-2 text-center">
         <h1 className="text-3xl font-bold">
           {city.name}

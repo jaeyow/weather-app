@@ -6,9 +6,7 @@ import {
 } from "@/lib/locations";
 import {
   weatherCodeToDescription,
-  type CurrentConditions,
-  type DailyForecast,
-  type HourlyForecast,
+  type ForecastData,
 } from "@/lib/weather";
 import WeatherView from "@/components/WeatherView";
 
@@ -26,19 +24,16 @@ interface OpenMeteoResponse {
     temperature_2m_max: number[];
     temperature_2m_min: number[];
     weather_code: number[];
+    precipitation_probability_max: (number | null)[];
+    sunrise: string[];
+    sunset: string[];
   };
   hourly: {
     time: string[];
     temperature_2m: number[];
     weather_code: number[];
+    precipitation_probability: (number | null)[];
   };
-}
-
-interface ForecastData {
-  current: CurrentConditions;
-  daily: DailyForecast[];
-  hourly: HourlyForecast[];
-  currentTime: string;
 }
 
 async function fetchForecast(
@@ -48,8 +43,8 @@ async function fetchForecast(
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +
     "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code" +
-    "&daily=temperature_2m_max,temperature_2m_min,weather_code" +
-    "&hourly=temperature_2m,weather_code" +
+    "&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset" +
+    "&hourly=temperature_2m,weather_code,precipitation_probability" +
     "&forecast_days=8&timezone=auto";
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) {
@@ -69,11 +64,15 @@ async function fetchForecast(
       high: data.daily.temperature_2m_max[i],
       low: data.daily.temperature_2m_min[i],
       weatherCode: data.daily.weather_code[i],
+      precipitationProbability: data.daily.precipitation_probability_max[i] ?? 0,
+      sunrise: data.daily.sunrise[i],
+      sunset: data.daily.sunset[i],
     })),
     hourly: data.hourly.time.map((time, i) => ({
       time,
       temperature: data.hourly.temperature_2m[i],
       weatherCode: data.hourly.weather_code[i],
+      precipitationProbability: data.hourly.precipitation_probability[i] ?? 0,
     })),
     currentTime: data.current.time,
   };
